@@ -51,11 +51,22 @@ The scoring checks are a standalone module with no dependencies. Give it any log
 binary forecasts (yours, a model's, a benchmark run) next to a market or baseline price:
 
 ```bash
-# one JSON object per line: id, group (the unit of independence), p_model, p_market, outcome
-python -m pythia.scoring my_forecasts.jsonl
-python -m pythia.scoring my_forecasts.jsonl --exclude-flag stale_quote   # pre-registered exclusions
-python tests/test_scoring.py                                             # offline self-check
+pip install git+https://github.com/allenwangg/honest-odds     # Python 3.10+, installs nothing else
+honest-odds-score my_forecasts.jsonl
+honest-odds-score my_forecasts.jsonl --exclude-flag stale_quote   # pre-registered exclusions
 ```
+
+The file has one JSON object per line. `group` is the unit of independence: forecasts that
+resolve on the same event share one.
+
+```json
+{"id": "q1", "group": "election-a", "p_model": 0.72, "p_market": 0.65, "outcome": 1}
+{"id": "q2", "group": "election-a", "p_model": 0.31, "p_market": 0.40, "outcome": 0}
+{"id": "q3", "group": "rate-decision", "p_model": 0.10, "p_market": 0.12, "outcome": 0}
+```
+
+From a clone, `python -m pythia.scoring` does the same without installing, and
+`python tests/test_scoring.py` is an offline self-check.
 
 It reports Brier for both sides, **which rows and groups carry the result** (leave-one-out),
 a cluster-bootstrap interval, **how many groups you'd need** to settle it, and a calibration

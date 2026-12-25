@@ -5,3 +5,8 @@ journal/
 dashboard/state.json
 KILL
 .venv/
+
+# Package builds
+*.egg-info/
+build/
+dist/
