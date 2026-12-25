@@ -9,7 +9,8 @@
 
 1. **A scoring tool you can use on any forecast log.** It has no dependencies. It shows which
    forecasts carry a result, whether the result survives treating related forecasts as one,
-   and how much data would settle it. [Install it and see the format](#use-it-on-your-own-forecasts).
+   and how much data would settle it. [Install it and see the format](#use-it-on-your-own-forecasts), or
+   [score a log in your browser](https://allenwangg.github.io/honest-odds/) without installing anything.
 2. **The case study that made it necessary:** a Claude agent that forecast SPY and QQQ closes
    against the options market. It first looked 72% better than the market. Removing four stale
    quotes cut that to 44%, on too little data to call it a real difference.
@@ -131,6 +132,9 @@ touch KILL                               # stop new entries at once
 python -m http.server 8787               # dashboard at http://localhost:8787/dashboard/
 ```
 
+Before the first cycle the dashboard shows `dashboard/sample-state.json`, a labelled snapshot from
+the contest week.
+
 `config.yaml` is the default risk profile. `config.contest.yaml` is the more aggressive one used in
 the contest, where a paper loss cost nothing.
 
@@ -143,6 +147,8 @@ the contest, where a paper loss cost nothing.
 | `scripts/` | `robustness.py` re-scores the case study offline. The others need Alpaca keys |
 | `data/` | The scored forecasts and the settlement prices with their sources |
 | `journal/` | Every decision, written before its outcome was known |
+| `index.html` | The [project page](https://allenwangg.github.io/honest-odds/): the case study as a chart you can edit, and the scoring tool in the browser |
+| `dashboard/` | The agent's console, with a recorded snapshot |
 | `tests/` | Offline checks, including one that ties the numbers above to the data |
 | [`docs/CALIBRATION.md`](docs/CALIBRATION.md) | The full scoring, original and corrected |
 | [`docs/RESEARCH.md`](docs/RESEARCH.md) | Related work and pre-registered next experiments |

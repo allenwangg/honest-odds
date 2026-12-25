@@ -68,7 +68,7 @@ brier_p = sum((p - o) ** 2 for p, _, o, _, _ in scored) / n
 brier_m = sum((m - o) ** 2 for _, m, o, _, _ in scored) / n
 print(f"resolved events: {n}")
 print(f"Brier — Pythia:  {brier_p:.4f}")
-print(f"Brier — market:  {brier_m:.4f}   ({'PYTHIA BEATS MARKET' if brier_p < brier_m else 'market ahead'})")
+print(f"Brier — market:  {brier_m:.4f}   ({'model ahead' if brier_p < brier_m else 'market ahead'})")
 
 best_lam, best_score = 1.0, 1e9
 for lam in [0.0, 0.25, 0.5, 0.75, 1.0, 1.25]:
