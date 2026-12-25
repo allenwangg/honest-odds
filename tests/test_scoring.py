@@ -23,6 +23,18 @@ same = [row(i, f"g{i}", 0.8, 0.6, 1) for i in range(5)]
 b = S.cluster_bootstrap(same, n=200)
 assert b["groups"] == 5 and abs(b["lo"] - b["hi"]) < 1e-12 and b["p_ge_0"] == 0.0
 
+# Leave-one-group-out interval: t quantiles against tables, and a hand case. Equal group sizes make
+# it the ordinary t interval on group means: gaps 1, 2, 3 -> 2 +- 4.3027 * 1 / sqrt(3)
+for df, t in ((1, 12.7062), (2, 4.3027), (5, 2.5706), (39, 2.0227)):
+    assert abs(S.t_quantile(0.975, df) - t) < 1e-3, df
+three = [row(i, f"g{i}", (i / 10) ** 0.5, 0.0, 0) for i in (1, 2, 3)]
+iv = S.group_interval(three)
+assert abs(iv["lo"] - (0.2 - 4.3027 * 0.1 / 3 ** 0.5)) < 1e-5 and iv["groups"] == 3, iv
+assert S.group_interval(three[:2]) is None and "at least 3" in S.report(three[:2])
+
+# Rows that share an id are still separate rows
+assert len(S.influence([row("same", "a", 0.9, 0.5, 1), row("same", "b", 0.2, 0.5, 0)])) == 2
+
 # Power shrinks as the target effect grows
 pw = S.power([row(i, f"g{i}", 0.6 + 0.05 * (i % 3), 0.6, i % 2) for i in range(12)])
 assert pw["needed"][0.01] > pw["needed"][0.02] > 0
@@ -40,12 +52,25 @@ if log.exists():
                          cwd=ROOT, capture_output=True, text=True, check=True).stdout
     assert "| Market | 0.0317 |" in out and "| Model | 0.0177 |" in out, out
 
-# Bad input is rejected, not silently scored
-with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
-    f.write(json.dumps(row(1, "a", 1.3, 0.5, 1)) + "\n")
-try:
-    S.load(f.name); raise AssertionError("accepted p_model=1.3")
-except ValueError:
-    pass
+# Bad input is rejected with the line and the reason, not silently scored
+def write(text):
+    with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as f:
+        f.write(text)
+    return f.name
+
+good = json.dumps(row(1, "a", 0.9, 0.5, 1))
+for bad, why in ((json.dumps(row(1, "a", 1.3, 0.5, 1)), "line 2: p_model and p_market must be"),
+                 ('{"p_model": 0.5, "outcome": 1}', "line 2 has no p_market"), ("p_model,p_market", "line 2 is not valid JSON"),
+                 (json.dumps(row(1, "a", 0.5, 0.5, None)), "line 2: outcome is None"), ("[1]", "line 2 is not a JSON object")):
+    try:
+        S.load(write(good + "\n" + bad)); raise AssertionError(f"accepted {bad}")
+    except ValueError as e:
+        assert why in str(e), e
+out = subprocess.run([sys.executable, "-m", "pythia.scoring", write("")], cwd=ROOT, capture_output=True, text=True)
+assert out.returncode == 1 and "no forecasts" in out.stderr and "Traceback" not in out.stderr
+
+# Rows without a group count as independent, and the report says so
+bare = S.load(write("\n".join(['{"p_model": 0.9, "p_market": 0.6, "outcome": 1}'] * 4)))
+assert len(S.groups(bare)) == 4 and "4 of 4 rows have no `group`" in S.report(bare)
 
 print("scoring: all checks passed")

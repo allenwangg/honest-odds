@@ -21,8 +21,10 @@ def better(rs):
 assert f">All {len(rows)}<" in page and f"Drop the {len(rows) - len(clean)} stale quotes" in page
 assert f"repeat({len(rows)}," in page
 assert f"It looked {better(rows)} better" in page and f'id="pct">{better(rows)}<' in page
-assert f"{len(rows)} forecasts in {len(S.groups(rows))} independent groups. The 95% interval leaves out zero" in page
-assert S.cluster_bootstrap(rows)["hi"] < 0
+assert f"{len(rows)} forecasts in {len(S.groups(rows))} independent groups. The 95% interval includes zero" in page
+assert S.group_interval(rows)["lo"] < 0 < S.group_interval(rows)["hi"]
+for df, t in enumerate(json.loads(re.search(r"T95=(\[[^\]]*\])", page)[1])):
+    assert df < 2 or abs(t - S.t_quantile(0.975, df)) < 6e-4, df
 assert f"was {S.brier(clean, 'p_model'):.4f} against the market’s {S.brier(clean, 'p_market'):.4f}" in page
 assert f"{better(clean)} lower, but {len(clean)} forecasts in {len(S.groups(clean))} independent groups" in page
 assert f"About {S.power(clean)['needed'][0.02]} groups" in page

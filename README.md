@@ -39,7 +39,7 @@ From a clone, `python -m pythia.scoring` does the same without installing, and
 `python tests/test_scoring.py` is an offline self-check.
 
 It reports Brier for both sides, **which rows and groups carry the result** (leave-one-out),
-a cluster-bootstrap interval, **how many groups you'd need** to settle it, and a calibration
+an interval that stays honest with few groups, **how many groups you'd need** to settle it, and a calibration
 table. Run on Honest Odds's own log (`data/forecasts_scored.jsonl`), the leave-one-out check puts
 the four stale quotes at the top of the list without being told about them. That is the
 check that should have run before the 72% was published.
@@ -64,17 +64,21 @@ trading only: the client is hard-coded `paper=True`.
 |---|---|
 | Market (option-chain mid) | 0.0317 |
 | Honest Odds (Claude) | 0.0177 |
-| Difference, with 95% cluster-bootstrap interval | −0.0140 [−0.0409, +0.0073] |
+| Difference, with 95% leave-one-group-out interval | −0.0140 [−0.0446, +0.0166] |
+| The same, with a cluster bootstrap (too narrow for 6 groups) | −0.0140 [−0.0409, +0.0073] |
 
 - **No clear difference yet.** Honest Odds scored lower, but strikes that share one close are
   not independent, so the unit is the symbol×day group, and with 6 groups the interval
-  includes zero (11% of resamples at or above it). One group, QQQ on Sep 1, carries most of
+  includes zero (11% of bootstrap resamples at or above it). One group, QQQ on Sep 1, carries most of
   the gap: dropping it changes the difference by +0.0115 of the −0.0140. Detecting a true
   improvement of 0.02 per group at 80% power would take about 38 groups; this week had 6.
 - **The published headline was 0.0159 vs 0.0566 (72% lower) on 37 forecasts.** Four of those
   were stale 0DTE quotes (~0.49 on strikes 1–2.5% in the money) that Honest Odds flagged as stale
   at the time. Counting a flagged data error as a forecasting win overstates the result, so the
-  numbers above exclude them. Both versions, and the script that produces them, are in
+  numbers above exclude them. Even with them counted, the difference was never clear:
+  −0.0407 [−0.0981, +0.0166] over 8 groups. The bootstrap interval, [−0.1118, −0.0065], suggested
+  otherwise, because with 6 to 10 groups a 95% bootstrap interval held the truth only 83% to 90% of
+  the time in simulation (`python scripts/coverage.py`). Both versions, and the script that produces them, are in
   [CALIBRATION.md](docs/CALIBRATION.md#robustness-check-what-survives-removing-stale-quotes).
 - **Where the gap comes from:** mostly far-from-the-money strikes, where chain mid-prices
   are noisy and Honest Odds correctly pushed them toward 0 or 1. On the 6 interior questions
@@ -87,7 +91,7 @@ trading only: the client is hard-coded `paper=True`.
 - Paper account: +6.8% on the week under a deliberately aggressive contest risk profile.
   One week of P&L says little; the Brier scores are the measurement that matters.
 
-Reproduce offline, no keys: `python scripts/robustness.py`.
+Reproduce offline, no keys: `python scripts/robustness.py`, and `python -m pythia.scoring` on the log.
 
 ## How the agent works
 

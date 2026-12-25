@@ -156,6 +156,12 @@ of resamples at or above zero), versus [−0.112, −0.007] as published. With s
 this interval is itself rough; the honest reading is "consistent with a modest edge, not
 established."
 
+*Added 25 December 2026.* The bootstrap interval is too narrow with this few clusters: in
+simulation it held the truth 83% of the time with 6 clusters and 88% with 8, against a stated 95%
+(`python scripts/coverage.py`). An interval from leaving out one cluster at a time, with a t
+quantile, held it 94% of the time. It gives [−0.045, +0.017] after removal and [−0.098, +0.017] as
+published, so the published difference was not clear either.
+
 **Settlement data.** QQQ closes for all four days and the SPY close for Sep 1 are recorded
 in `data/closes.json`. For SPY on Aug 31, Sep 2 and Sep 3 only a bound on the close is
 recorded (e.g. the S&P 500 closed at 7,666.60 on Sep 2, putting SPY near 765 against scored

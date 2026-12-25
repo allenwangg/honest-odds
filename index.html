@@ -48,7 +48,7 @@ pre{background:var(--slab);color:var(--on);padding:14px 16px;margin:0 0 14px;ove
 <main>
 <section>
   <h1>Did your forecaster beat the market, or did a few bad quotes do it?</h1>
-  <p>A Claude agent forecast SPY and QQQ closes for a week. It looked 72% better than the options market. Each bar is one forecast. Tap a bar to take it out and see what is left.</p>
+  <p>A Claude agent forecast SPY and QQQ closes for a week. It looked 72% better than the options market, and that was never a clear result. Each bar is one forecast. Tap a bar to take it out and see what is left.</p>
   <div class="row" id="presets" role="group" aria-label="Which forecasts to count">
     <button class="btn" data-set="all" aria-pressed="true">All 37</button>
     <button class="btn" data-set="stale">Drop the 4 stale quotes</button>
@@ -59,7 +59,7 @@ pre{background:var(--slab);color:var(--on);padding:14px 16px;margin:0 0 14px;ove
   <p class="soft" id="pick">Bar height is the difference in squared error.</p>
   <div class="out" aria-live="polite">
     <div><div class="big" id="pct">72%</div><div id="side">better than the market</div></div>
-    <div><svg id="ci" aria-hidden="true"></svg><p id="verdict" style="margin:6px 0 0">37 forecasts in 8 independent groups. The 95% interval leaves out zero.</p></div>
+    <div><svg id="ci" aria-hidden="true"></svg><p id="verdict" style="margin:6px 0 0">37 forecasts in 8 independent groups. The 95% interval includes zero, so this is not a clear difference.</p></div>
   </div>
 </section>
 <section>
@@ -102,13 +102,12 @@ $('log').value=`{"id": "q1", "group": "election-a", "p_model": 0.72, "p_market":
 let rows=[],on=new Set();
 const err=(r,k)=>(r[k]-r.outcome)**2,adv=r=>err(r,'p_market')-err(r,'p_model');
 const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0),num=v=>(v<0?'−':v>0?'+':'')+Math.abs(v).toFixed(3);
-function interval(used){ // the cluster bootstrap of pythia/scoring.py, over every possible resample instead of random draws
-  const g=Object.values(Object.groupBy(used,r=>r.group)).map(m=>[sum(m,r=>-adv(r)),m.length]),k=g.length,f=[1];
-  for(let i=1;i<=k;i++)f[i]=f[i-1]*i;
-  const all=[];(function go(i,left,d,n,w){if(i===k-1){all.push([(d+left*g[i][0])/(n+left*g[i][1]),w/f[left]]);return}
-    for(let c=0;c<=left;c++)go(i+1,left-c,d+c*g[i][0],n+c*g[i][1],w/f[c])})(0,k,0,0,1);
-  all.sort((a,b)=>a[0]-b[0]);const W=sum(all,x=>x[1]),q=p=>{let s=0;for(const [v,w] of all)if((s+=w)>=p*W-1e-12)return v;return all.at(-1)[0]};
-  return {k,lo:q(.025),hi:q(.975)};
+const T95=[0,0,4.303,3.182,2.776,2.571,2.447,2.365]; // Student's t, 97.5%, by degrees of freedom
+function interval(used){ // group_interval() in pythia/scoring.py: leave out one group at a time
+  const g=Object.values(Object.groupBy(used,r=>r.group)).map(m=>[-sum(m,adv),m.length]),k=g.length,D=sum(g,x=>x[0]),N=used.length;
+  if(k<3)return {k};
+  const out=g.map(([d,n])=>(D-d)/(N-n)),mean=sum(out,x=>x)/k,half=T95[k-1]*Math.sqrt((k-1)/k*sum(out,x=>(x-mean)**2));
+  return {k,lo:D/N-half,hi:D/N+half};
 }
 function draw(){
   const used=rows.filter(r=>on.has(r)),same=f=>rows.every(r=>on.has(r)===f(r));
