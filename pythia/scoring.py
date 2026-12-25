@@ -14,7 +14,7 @@ Input: JSONL, one resolved binary forecast per line:
 The report answers, in order:
   1. Brier for model and market, and the difference.
   2. Is it driven by a few rows? (leave-one-out influence, by row and by group)
-  3. Does it survive treating groups as the unit? (cluster bootstrap)
+  3. Does it survive treating groups as the unit? (leave-one-group-out interval, cluster bootstrap)
   4. How much data would settle it? (power from the between-group spread)
   5. Is the model calibrated? (reliability table)
 """
@@ -52,9 +52,9 @@ def influence(rows: list[dict], by_group: bool = False, top: int = 5) -> list[tu
 
     Positive = dropping it makes the model look worse, i.e. it was carrying the result."""
     base = gap(rows)
-    units = groups(rows) if by_group else {str(r.get("id", i)): [r] for i, r in enumerate(rows)}
+    units = groups(rows).items() if by_group else [(str(r.get("id", i)), [r]) for i, r in enumerate(rows)]
     out = []
-    for name, members in units.items():
+    for name, members in units:
         rest = [r for r in rows if not any(r is m for m in members)]
         if rest:
             out.append((name, gap(rest) - base))
@@ -67,6 +67,39 @@ def cluster_bootstrap(rows: list[dict], n: int = 20000, seed: int = 0) -> dict:
     draws = sorted(gap([r for grp in rng.choices(g, k=len(g)) for r in grp]) for _ in range(n))
     return {"lo": draws[int(0.025 * n)], "hi": draws[int(0.975 * n) - 1],
             "p_ge_0": sum(d >= 0 for d in draws) / n, "groups": len(g)}
+
+
+def t_quantile(p: float, df: int) -> float:
+    """Quantile of Student's t for p > 0.5, by bisection on a numerically integrated density."""
+    c = math.exp(math.lgamma((df + 1) / 2) - math.lgamma(df / 2)) / math.sqrt(df * math.pi)
+
+    def cdf(x: float, n: int = 400) -> float:       # Simpson's rule after t = sqrt(df) * tan(a)
+        top = math.atan(x / math.sqrt(df))
+        f = [math.cos(top * i / n) ** (df - 1) for i in range(n + 1)]
+        area = (f[0] + f[-1] + 4 * sum(f[1:-1:2]) + 2 * sum(f[2:-1:2])) * top / n / 3
+        return 0.5 + c * math.sqrt(df) * area
+    lo, hi = 0.0, 1.0
+    while cdf(hi) < p:
+        hi *= 2
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if cdf(mid) < p else (lo, mid)
+    return (lo + hi) / 2
+
+
+def group_interval(rows: list[dict], level: float = 0.95) -> dict | None:
+    """Leave-one-group-out (jackknife) interval for the gap, with a t quantile for the few groups.
+
+    The cluster bootstrap is too narrow when there are few groups: scripts/coverage.py finds that
+    its 95% interval holds the truth 83% of the time with 6 groups, and this one 94%."""
+    parts = [(gap(v) * len(v), len(v)) for v in groups(rows).values()]
+    k, total, n = len(parts), sum(d for d, _ in parts), len(rows)
+    if k < 3:
+        return None
+    left_out = [(total - d) / (n - m) for d, m in parts]
+    mean = sum(left_out) / k
+    half = t_quantile((1 + level) / 2, k - 1) * math.sqrt((k - 1) / k * sum((x - mean) ** 2 for x in left_out))
+    return {"lo": total / n - half, "hi": total / n + half, "groups": k}
 
 
 def power(rows: list[dict], effects: tuple[float, ...] = (0.01, 0.02)) -> dict:
@@ -105,10 +138,21 @@ def report(rows: list[dict], title: str = "Forecast scoring report", seed: int =
         L.append(f"- row `{name}`: {d:+.4f}")
     for name, d in influence(rows, by_group=True, top=3):
         L.append(f"- group `{name}`: {d:+.4f}")
-    L += ["", "## Does it survive treating groups as the unit?", "",
-          f"Cluster bootstrap 95% interval for Brier(model) - Brier(market): "
+    L += ["", "## Does it survive treating groups as the unit?", ""]
+    if fair := group_interval(rows):
+        clear = fair["lo"] > 0 or fair["hi"] < 0
+        L += [f"95% interval for Brier(model) - Brier(market), leaving out one group at a time: "
+              f"[{fair['lo']:+.4f}, {fair['hi']:+.4f}]. "
+              + ("It leaves out zero, so the difference is clear at this level." if clear else
+                 "It includes zero, so this is not a clear difference."), ""]
+    else:
+        L += ["Too few groups for an interval: at least 3 are needed.", ""]
+    if ungrouped := sum(bool(r.get("_ungrouped")) for r in rows):
+        L += [f"{ungrouped} of {len(rows)} rows have no `group`, so each counts as independent. If some of them "
+              "resolve on the same event, the intervals are too narrow.", ""]
+    L += [f"Cluster bootstrap 95% interval for Brier(model) - Brier(market): "
           f"[{boot['lo']:+.4f}, {boot['hi']:+.4f}]; {boot['p_ge_0']:.1%} of resamples at or above zero."
-          + (" With fewer than 10 groups this interval is rough." if boot["groups"] < 10 else ""), ""]
+          + (" With this few groups the bootstrap interval is too narrow; use the one above." if boot["groups"] < 20 else ""), ""]
     if pw["sd"] is not None:
         L += ["## How much data would settle it?", "",
               f"Between-group s.d. of the gap: {pw['sd']:.4f} (mean {pw['mean']:+.4f}, from {pw['groups']} groups)."]
@@ -122,12 +166,33 @@ def report(rows: list[dict], title: str = "Forecast scoring report", seed: int =
 
 
 def load(path: str | Path) -> list[dict]:
-    rows = [json.loads(l) for l in Path(path).read_text().splitlines() if l.strip()]
-    for r in rows:
+    rows = []
+    for n, line in enumerate(Path(path).read_text(encoding="utf-8-sig").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            r = json.loads(line)
+        except json.JSONDecodeError as e:
+            raise ValueError(f"line {n} is not valid JSON ({e.msg}); the file needs one JSON object per line") from None
+        if not isinstance(r, dict):
+            raise ValueError(f"line {n} is not a JSON object; the file needs one JSON object per line")
         for k in ("p_model", "p_market", "outcome"):
-            r[k] = float(r[k])
-        if not (0 <= r["p_model"] <= 1 and 0 <= r["p_market"] <= 1 and r["outcome"] in (0.0, 1.0)):
-            raise ValueError(f"bad row: {r}")
+            if k not in r:
+                raise ValueError(f"line {n} has no {k}")
+            try:
+                r[k] = float(r[k])
+            except (TypeError, ValueError):
+                raise ValueError(f"line {n}: {k} is {r[k]!r}, not a number") from None
+        if not (0 <= r["p_model"] <= 1 and 0 <= r["p_market"] <= 1):
+            raise ValueError(f"line {n}: p_model and p_market must be between 0 and 1")
+        if r["outcome"] not in (0.0, 1.0):
+            raise ValueError(f"line {n}: outcome must be 0 or 1; leave out questions that have not resolved")
+        r.setdefault("id", f"line {n}")
+        if r.get("group") is None:
+            r["group"], r["_ungrouped"] = f"line {n}", True
+        rows.append(r)
+    if not rows:
+        raise ValueError("the file has no forecasts in it")
     return rows
 
 
@@ -139,7 +204,12 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--title", default="Forecast scoring report")
     ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args(argv)
-    rows = [r for r in load(a.path) if not any(r.get(f) for f in a.exclude_flag)]
+    try:
+        rows = [r for r in load(a.path) if not any(r.get(f) for f in a.exclude_flag)]
+    except (OSError, ValueError) as e:
+        raise SystemExit(f"honest-odds-score: {e}") from None
+    if not rows:
+        raise SystemExit("honest-odds-score: every forecast was excluded")
     print(report(rows, a.title, a.seed))
 
 
