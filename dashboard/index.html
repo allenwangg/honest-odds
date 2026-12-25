@@ -33,8 +33,8 @@
   .dot.open{background:var(--gain)}
 
   /* layout */
-  .grid{display:grid;grid-template-columns:330px 1fr;gap:16px}
-  @media(max-width:860px){.grid{grid-template-columns:1fr}}
+  .grid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:16px}
+  @media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
   .panel{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:16px}
   .eyebrow{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim);
            margin-bottom:10px}
@@ -89,7 +89,7 @@
 
   /* positions + letter */
   .below{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
-  @media(max-width:860px){.below{grid-template-columns:1fr}}
+  @media(max-width:860px){.below{grid-template-columns:minmax(0,1fr)}}
   table{width:100%;border-collapse:collapse;font-size:12px}
   th{text-align:left;color:var(--dim);font-weight:500;font-size:10px;letter-spacing:.12em;
      text-transform:uppercase;padding:4px 8px 6px 0;border-bottom:1px solid var(--line)}
@@ -106,14 +106,15 @@
 <body>
 <div class="wrap">
   <header>
-    <div class="wordmark">PYTH<span>IA</span></div>
+    <div class="wordmark">Honest <span>Odds</span></div>
     <div class="tagline">the options chain is a prediction market</div>
     <div class="mkt" id="mkt"><span class="dot" id="mktdot"></span><b id="mktword">—</b>
       <span id="mktnext"></span></div>
   </header>
 
-  <div class="banner" id="banner">state.json not found. Serve the repo root and run a cycle:
-    <b>python run.py --once --dry-run</b>, then <b>python -m http.server 8787</b> and open
+  <div class="banner" id="banner">This is a recorded snapshot from
+    <b id="snapdate">the contest week</b>, not a live account. To see your own, run
+    <b>python run.py --once --dry-run</b>, then <b>python -m http.server 8787</b>, and open
     <b>/dashboard/</b>.</div>
 
   <div class="grid">
@@ -155,7 +156,7 @@
     </div>
   </div>
 
-  <footer>Honest Odds ops console · paper trading only · refreshes every 15s</footer>
+  <footer>Honest Odds ops console · paper trading only · refreshes every 15s when the agent runs</footer>
 </div>
 
 <script>
@@ -193,17 +194,18 @@ function rail(d){
     <div class="raillabels"><span>0</span><span>P( ${d.symbol} > ${d.strike} at ${d.expiry} )</span><span>100</span></div>`;
 }
 
-function render(s){
-  $('banner').style.display='none';
+function render(s,recorded){
+  $('banner').style.display=recorded?'block':'none';
+  if(recorded)$('snapdate').textContent=new Date(s.ts).toLocaleDateString('en-US',{dateStyle:'long'});
   const a=s.account;
-  $('daypnl').innerHTML=`<span class="${cls(a.day_pnl)}">${fmt2(a.day_pnl)}</span><small>${pct(a.day_pnl_pct)} today</small>`;
+  $('daypnl').innerHTML=`<span class="${cls(a.day_pnl)}">${fmt2(a.day_pnl)}</span><small>${pct(a.day_pnl_pct)} ${recorded?'that day':'today'}</small>`;
   $('equity').textContent=fmt2(a.equity);
   $('totpnl').innerHTML=`<span class="${cls(a.total_pnl)}">${fmt2(a.total_pnl)} (${pct(a.total_pnl_pct)})</span>`;
   $('obp').textContent=fmt$(a.options_buying_power);
-  $('ts').textContent=new Date(s.ts).toLocaleTimeString();
-  $('mktdot').className='dot'+(s.market.is_open?' open':'');
-  $('mktword').textContent=s.market.is_open?'market open':'market closed';
-  $('mktnext').textContent=s.market.is_open?(' · closes '+new Date(s.market.next_close).toLocaleTimeString()):(' · opens '+new Date(s.market.next_open).toLocaleString());
+  $('ts').textContent=recorded?new Date(s.ts).toLocaleString():new Date(s.ts).toLocaleTimeString();
+  $('mktdot').className='dot'+(s.market.is_open&&!recorded?' open':'');
+  $('mktword').textContent=recorded?'recorded snapshot':s.market.is_open?'market open':'market closed';
+  $('mktnext').textContent=recorded?'':s.market.is_open?(' · closes '+new Date(s.market.next_close).toLocaleTimeString()):(' · opens '+new Date(s.market.next_open).toLocaleString());
   spark(s.equity_history);
 
   const gnames=['G1 defined risk','G2 per-trade budget','G3 portfolio heat','G4 circuit breaker',
@@ -216,6 +218,9 @@ function render(s){
 
   const dec=(s.decisions||[]);
   $('ledger').innerHTML=dec.length?dec.slice(0,12).map(d=>{
+    if(d.implied_p==null)return `<div class="decision"><div class="dhead"><span class="sym">${d.symbol}</span>
+        <span class="chip ${d.action}">${(d.action||'').replace('_',' ')}</span>
+        ${d.unrealized_plpc==null?'':`<span class="meta">closed by the exit rule at ${pct(d.unrealized_plpc*100)}</span>`}</div></div>`;
     const edge=(d.edge*100).toFixed(1);
     const struct=d.structure?`${d.structure} ×${d.contracts} @ ${Number(d.limit_debit).toFixed(2)} · max loss ${fmt$(d.max_loss)}`:'no structure';
     return `<div class="decision">
@@ -238,12 +243,10 @@ function render(s){
   if(s.letter_excerpt)$('letter').textContent=s.letter_excerpt;
 }
 
+async function load(name){const r=await fetch(name+'?'+Date.now());if(!r.ok)throw 0;return r.json();}
 async function tick(){
-  try{
-    const r=await fetch('state.json?'+Date.now());
-    if(!r.ok)throw 0;
-    render(await r.json());
-  }catch(e){$('banner').style.display='block';}
+  try{render(await load('state.json'),false);}
+  catch(e){render(await load('sample-state.json'),true);}
 }
 tick();setInterval(tick,15000);
 </script>

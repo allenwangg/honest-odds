@@ -3,93 +3,175 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Honest Odds — the options chain is a prediction market</title>
-<meta name="description" content="An autonomous options agent that reads market-implied probabilities off the chain, asks Claude where it disagrees, and trades the gap behind eight risk gates. +6.8% on $100k live paper; Brier 0.0177 vs the chain's 0.0317 (stale quotes removed).">
-<meta property="og:title" content="Honest Odds — the options chain is a prediction market">
-<meta property="og:description" content="+6.8% on $100k live paper · Brier 0.0177 vs the chain's 0.0317 (stale quotes removed) · 9 orders · 7 vetoed · zero manual. Every forecast journaled before it resolved.">
+<title>Honest Odds</title>
+<meta name="description" content="Check whether a forecaster really beat the market or a few bad quotes did it. Drop forecasts from a real log, or score your own in the browser.">
+<meta property="og:title" content="Did your forecaster beat the market, or did a few bad quotes do it?">
+<meta property="og:description" content="A Claude agent looked 72% better than the options market. Take out four stale quotes and see what is left.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://allenwangg.github.io/honest-odds/">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;550;700&family=Geist+Mono:wght@400&display=swap">
 <style>
-  :root{
-    --bg:#12151c; --panel:#171b24; --line:#2a3040;
-    --cream:#e9e6da; --gold:#c9b96e; --green:#3fd68b; --grey:#98a0ab;
-  }
-  *{box-sizing:border-box; margin:0}
-  body{
-    background:var(--bg); color:var(--cream);
-    font-family:Georgia,'Iowan Old Style','Times New Roman',serif;
-    line-height:1.55; padding:64px 24px 80px;
-  }
-  main{max-width:720px; margin:0 auto}
-  .mono{font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace}
-  h1{font-size:clamp(56px,10vw,88px); font-weight:900; letter-spacing:.01em; line-height:1}
-  .thesis{color:var(--gold); font-size:clamp(15px,2.6vw,19px); margin-top:10px; letter-spacing:.06em}
-  .rule{border:0; border-top:1px solid var(--line); margin:28px 0}
-  p.lede{color:var(--grey); font-size:17px; max-width:62ch}
-  p.lede b{color:var(--cream); font-weight:600}
-  .stats{color:var(--gold); font-size:13.5px; margin-top:18px; letter-spacing:.02em}
-  figure{background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:22px 18px 14px; margin:34px 0 10px}
-  figcaption{color:var(--grey); font-size:13px; padding:10px 4px 2px; max-width:60ch}
-  svg{display:block; width:100%; height:auto}
-  .curve{stroke:var(--green); stroke-width:2.5; fill:none;
-         stroke-dasharray:1200; stroke-dashoffset:1200; animation:draw 1.6s ease-out .2s forwards}
-  @keyframes draw{to{stroke-dashoffset:0}}
-  @media (prefers-reduced-motion:reduce){.curve{animation:none; stroke-dashoffset:0}}
-  .dot{fill:var(--green)}
-  .lbl{fill:var(--grey); font-size:12px}
-  .lbl-final{fill:var(--green); font-weight:600}
-  .links{display:flex; flex-wrap:wrap; gap:12px; margin-top:30px}
-  .links a{
-    color:var(--cream); text-decoration:none; font-size:13.5px;
-    border:1px solid var(--line); border-radius:6px; padding:10px 16px;
-  }
-  .links a:hover{border-color:var(--gold); color:var(--gold)}
-  .links a:focus-visible{outline:2px solid var(--gold); outline-offset:2px}
-  footer{color:var(--grey); font-size:12px; margin-top:56px}
+:root{color-scheme:light dark;--bg:light-dark(#e6e8eb,#16181b);--ink:light-dark(#0f1114,#eceef1);--soft:light-dark(#50565e,#a5acb5);
+--line:light-dark(#0f111433,#eceef133);--hot:light-dark(#e04400,#ff6a26);--slab:light-dark(#0f1114,#eceef1);--on:light-dark(#f4f5f6,#0f1114)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Geist,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+main,footer{max-width:1120px;margin:auto;padding:0 max(4vw,16px)}
+section{padding:clamp(28px,4vw,56px) 0}section+section{border-top:2px solid var(--ink)}
+h1{font-size:clamp(33px,5vw,60px);line-height:1.04;letter-spacing:-.035em;font-weight:700;margin:0 0 16px;max-width:19ch;text-wrap:balance}
+h2{font-size:clamp(23px,2.6vw,32px);line-height:1.15;letter-spacing:-.02em;font-weight:700;margin:0 0 12px;text-wrap:balance}
+p{margin:0 0 14px;max-width:64ch}a{color:inherit;text-underline-offset:3px}.soft{color:var(--soft);font-size:15px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
+.btn{font:550 16px/1.2 Geist,Arial,sans-serif;color:var(--ink);background:none;border:2px solid var(--ink);border-radius:0;min-height:44px;padding:8px 16px;cursor:pointer}
+.btn[aria-pressed=true],.btn.go{background:var(--slab);color:var(--on)}.btn:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+#bars{display:grid;grid-template-columns:repeat(37,minmax(0,1fr));height:230px;gap:clamp(1px,.35vw,4px)}
+#bars button{position:relative;border:0;padding:0;background:none;cursor:pointer;height:100%}
+#bars i{position:absolute;left:0;right:0;background:var(--ink)}
+#bars .stale i{background:var(--hot)}#bars [aria-pressed=false] i{background:none;border:1.5px dashed var(--soft)}
+#bars button:hover{background:var(--line)}
+#pick{min-height:3.2em;margin-top:10px}
+.out{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:12px 40px;align-items:end;margin-top:14px}
+.big{font-size:clamp(44px,7vw,84px);line-height:1;font-weight:700;letter-spacing:-.04em}.big+div{font-weight:550}
+svg{display:block;width:100%;height:78px;overflow:visible}svg text{font:15px Geist,Arial,sans-serif;fill:var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 40px}
+textarea,pre{width:100%;font:14px/1.5 "Geist Mono",ui-monospace,Menlo,monospace}
+textarea{height:220px;background:none;color:var(--ink);border:2px solid var(--ink);border-radius:0;padding:12px;resize:vertical;white-space:pre;overflow:auto}
+pre{background:var(--slab);color:var(--on);padding:14px 16px;margin:0 0 14px;overflow-x:auto}
+#report h3{font-size:18px;margin:18px 0 6px}#report table{border-collapse:collapse;margin:6px 0;font-variant-numeric:tabular-nums}
+#report td,#report th{text-align:left;padding:4px 18px 4px 0;border-bottom:1px solid var(--line)}#report ul{margin:4px 0;padding-left:20px}#report{overflow-wrap:anywhere}
+.links{display:flex;flex-wrap:wrap;gap:8px 26px;font-weight:550}footer{padding-bottom:40px}
+@media(max-width:760px){.two,.out{grid-template-columns:minmax(0,1fr)}#bars{height:180px}}
 </style>
 </head>
 <body>
 <main>
-  <h1>HONEST ODDS</h1>
-  <div class="thesis mono">the options chain is a prediction market</div>
-  <hr class="rule">
-  <p class="lede">An autonomous options agent that reads market-implied probabilities off the chain
-  (Breeden–Litzenberger), asks <b>Claude</b> where it disagrees, and trades the gap —
-  always defined-risk, behind <b>eight plain-code gates</b> the model cannot argue with.
-  Built solo for the Alpaca AI Trading Agents Hackathon, Aug 28 – Sep 4, 2026.
-  Every forecast was journaled before it resolved and graded after.</p>
-  <div class="stats mono">+6.8% on $100k live paper &nbsp;·&nbsp; Brier 0.0177 vs the chain's 0.0317 (stale quotes removed) &nbsp;·&nbsp; 9 orders · 7 vetoed · zero manual</div>
-
-  <figure>
-    <svg viewBox="0 0 700 260" role="img" aria-label="Equity curve over four sessions: 100,000 to 106,824 dollars, peaking at 109,584 on Tuesday">
-      <line x1="40" y1="220" x2="660" y2="220" stroke="#2a3040"/>
-      <path class="curve" d="M40,170 L195,189 L350,50 L505,72 L660,85"/>
-      <circle class="dot" cx="40" cy="170" r="4"/><circle class="dot" cx="195" cy="189" r="4"/>
-      <circle class="dot" cx="350" cy="50" r="4"/><circle class="dot" cx="505" cy="72" r="4"/>
-      <circle class="dot" cx="660" cy="85" r="5"/>
-      <text class="lbl mono" x="40" y="152" text-anchor="middle">$100,000</text>
-      <text class="lbl mono" x="195" y="210" text-anchor="middle">$98,474</text>
-      <text class="lbl mono" x="350" y="34" text-anchor="middle">$109,584</text>
-      <text class="lbl mono" x="505" y="56" text-anchor="middle">$107,814</text>
-      <text class="lbl mono lbl-final" x="640" y="68" text-anchor="end">$106,824 · +6.8%</text>
-      <text class="lbl mono" x="40" y="242" text-anchor="middle">Start</text>
-      <text class="lbl mono" x="195" y="242" text-anchor="middle">Mon</text>
-      <text class="lbl mono" x="350" y="242" text-anchor="middle">Tue</text>
-      <text class="lbl mono" x="505" y="242" text-anchor="middle">Wed</text>
-      <text class="lbl mono" x="660" y="242" text-anchor="middle">Thu</text>
-    </svg>
-    <figcaption>Four sessions on a dedicated Alpaca paper account. Exits banked by rule (+193%, +101%);
-    Thursday's losing spread is disclosed in the journal — the market was right that day.</figcaption>
-  </figure>
-
-  <nav class="links mono" aria-label="Project links">
-    <a href="https://github.com/allenwangg/honest-odds">Read the code</a>
-    <a href="https://github.com/allenwangg/honest-odds/blob/master/docs/CALIBRATION.md">See the calibration</a>
-    <a href="https://github.com/allenwangg/honest-odds/tree/master/archive/hackathon/video">See the demo material</a>
-    <a href="https://x.com/Earthiness16">Follow the thread</a>
-  </nav>
-
-  <footer class="mono">HONEST ODDS · built solo by Allen Wang · September 2026</footer>
+<section>
+  <h1>Did your forecaster beat the market, or did a few bad quotes do it?</h1>
+  <p>A Claude agent forecast SPY and QQQ closes for a week. It looked 72% better than the options market. Each bar is one forecast. Tap a bar to take it out and see what is left.</p>
+  <div class="row" id="presets" role="group" aria-label="Which forecasts to count">
+    <button class="btn" data-set="all" aria-pressed="true">All 37</button>
+    <button class="btn" data-set="stale">Drop the 4 stale quotes</button>
+    <button class="btn" data-set="group">Also drop QQQ on Sep 1</button>
+  </div>
+  <p class="soft">Up: Claude was closer. Down: the market was closer. Orange: the quote was stale.</p>
+  <div id="bars" role="group" aria-label="Forecasts, largest contribution first"></div>
+  <p class="soft" id="pick">Bar height is the difference in squared error.</p>
+  <div class="out" aria-live="polite">
+    <div><div class="big" id="pct">72%</div><div id="side">better than the market</div></div>
+    <div><svg id="ci" aria-hidden="true"></svg><p id="verdict" style="margin:6px 0 0">37 forecasts in 8 independent groups. The 95% interval leaves out zero.</p></div>
+  </div>
+</section>
+<section>
+  <h2>Check your own forecasts</h2>
+  <div class="two">
+    <div>
+      <p>Paste a log with one resolved forecast per line, or open a file. Python runs inside this page, so your log is not uploaded.</p>
+      <textarea id="log" spellcheck="false" aria-label="Forecast log, one JSON object per line"></textarea>
+      <div class="row"><button class="btn go" id="score">Score this log</button><button class="btn" id="open">Open a file</button><input type="file" id="file" accept=".jsonl,.json,.txt" hidden></div>
+      <p class="soft">Forecasts that resolve on the same event should share a <code>group</code>. The first run downloads Python, about 10 MB.</p>
+    </div>
+    <div>
+      <div id="report" aria-live="polite">
+        <p>The report shows which forecasts carry the result, whether it survives treating related forecasts as one, and how much data would settle it.</p>
+        <p>To run it on your computer:</p>
+        <pre>pip install git+https://github.com/allenwangg/honest-odds
+honest-odds-score my_forecasts.jsonl</pre>
+        <p class="soft">Python 3.10 or newer. It installs nothing else.</p>
+      </div>
+    </div>
+  </div>
+</section>
+<section>
+  <h2>What the case study shows</h2>
+  <p>Without the stale quotes, Claude’s Brier score was 0.0177 against the market’s 0.0317. That is 44% lower, but 33 forecasts in 6 independent groups are too few to call it a real difference. About 38 groups would be needed to detect a true improvement of 0.02 per group.</p>
+  <p>The agent had marked the four quotes as stale at the time. The first published score counted them anyway. This was one rising week, two symbols and a paper account.</p>
+  <p class="links"><a href="https://github.com/allenwangg/honest-odds">Code</a><a href="https://github.com/allenwangg/honest-odds/blob/master/docs/CALIBRATION.md">Full scoring</a><a href="https://github.com/allenwangg/honest-odds/blob/master/docs/RESEARCH.md">Related research</a><a href="dashboard/">Recorded dashboard</a></p>
+</section>
 </main>
+<footer class="soft">By <a href="https://github.com/allenwangg">Allen Wang</a>. Built for the Alpaca AI Trading Agents Hackathon, 2026. Not investment advice.</footer>
+<script>
+{
+const $=i=>document.getElementById(i),el=(t,o={},...k)=>{const e=Object.assign(document.createElement(t),o);e.append(...k);return e};
+$('log').value=`{"id": "q1", "group": "election-a", "p_model": 0.72, "p_market": 0.65, "outcome": 1}
+{"id": "q2", "group": "election-a", "p_model": 0.31, "p_market": 0.40, "outcome": 0}
+{"id": "q3", "group": "rate-decision", "p_model": 0.10, "p_market": 0.12, "outcome": 0}
+{"id": "q4", "group": "cup-final", "p_model": 0.55, "p_market": 0.61, "outcome": 1}`;
+
+/* The case study: every number below is computed from data/forecasts_scored.jsonl. */
+let rows=[],on=new Set();
+const err=(r,k)=>(r[k]-r.outcome)**2,adv=r=>err(r,'p_market')-err(r,'p_model');
+const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0),num=v=>(v<0?'−':v>0?'+':'')+Math.abs(v).toFixed(3);
+function interval(used){ // the cluster bootstrap of pythia/scoring.py, over every possible resample instead of random draws
+  const g=Object.values(Object.groupBy(used,r=>r.group)).map(m=>[sum(m,r=>-adv(r)),m.length]),k=g.length,f=[1];
+  for(let i=1;i<=k;i++)f[i]=f[i-1]*i;
+  const all=[];(function go(i,left,d,n,w){if(i===k-1){all.push([(d+left*g[i][0])/(n+left*g[i][1]),w/f[left]]);return}
+    for(let c=0;c<=left;c++)go(i+1,left-c,d+c*g[i][0],n+c*g[i][1],w/f[c])})(0,k,0,0,1);
+  all.sort((a,b)=>a[0]-b[0]);const W=sum(all,x=>x[1]),q=p=>{let s=0;for(const [v,w] of all)if((s+=w)>=p*W-1e-12)return v;return all.at(-1)[0]};
+  return {k,lo:q(.025),hi:q(.975)};
+}
+function draw(){
+  const used=rows.filter(r=>on.has(r)),same=f=>rows.every(r=>on.has(r)===f(r));
+  [...$('bars').children].forEach((b,i)=>b.setAttribute('aria-pressed',on.has(rows[i])));
+  document.querySelectorAll('[data-set]').forEach(b=>b.setAttribute('aria-pressed',same(SETS[b.dataset.set])));
+  const s=$('ci');s.replaceChildren();
+  if(!used.length){$('pct').textContent='–';$('side').textContent='nothing left to compare';$('verdict').textContent='Every forecast is taken out.';return}
+  const market=sum(used,r=>err(r,'p_market')),d=-sum(used,adv),p=Math.round(Math.abs(d)/market*100),{k,lo,hi}=interval(used),gap=d/used.length;
+  $('pct').textContent=p+'%';$('side').textContent=d<=0?'better than the market':'worse than the market';
+  $('verdict').textContent=`${used.length} forecast${used.length>1?'s':''} in ${k} independent group${k>1?'s':''}. `+(k<3?'That is too few to give an interval.':lo<=0&&hi>=0?'The 95% interval includes zero, so this is not a clear difference.':'The 95% interval leaves out zero.');
+  const w=s.clientWidth,x=v=>(Math.max(-.12,Math.min(.06,v))+.12)/.18*(w-20)+10;
+  const add=(t,a,txt)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',t);for(const i in a)e.setAttribute(i,a[i]);if(txt)e.textContent=txt;s.append(e)};
+  add('line',{x1:10,x2:w-10,y1:42,y2:42,stroke:'var(--line)','stroke-width':2});add('line',{x1:x(0),x2:x(0),y1:22,y2:56,stroke:'var(--ink)','stroke-width':2});
+  add('text',{x:x(0),y:73,'text-anchor':'middle'},'no difference');
+  if(k>2)add('line',{x1:x(lo),x2:x(hi),y1:42,y2:42,stroke:'var(--hot)','stroke-width':8});
+  add('circle',{cx:x(gap),cy:42,r:9,fill:'var(--ink)'});
+  add('text',{x:0,y:14},(w<420?'':'Brier difference ')+num(gap)+(k>2?`, 95% interval ${num(lo)} to ${num(hi)}`:''));
+}
+const SETS={all:()=>true,stale:r=>!r.stale_quote,group:r=>!r.stale_quote&&r.group!=='QQQ 2026-09-01'};
+document.querySelectorAll('[data-set]').forEach(b=>b.onclick=()=>{on=new Set(rows.filter(SETS[b.dataset.set]));draw()});
+const describe=r=>{const [,s,k,d]=r.id.match(/(\w+)>([\d.]+)@(.+)/);return `${s} above ${k} on ${d}: Claude said ${(r.p_model*100).toFixed(1)}%, the market ${(r.p_market*100).toFixed(1)}%. It ${r.outcome?'happened':'did not happen'}.${r.stale_quote?' Stale quote.':''}`};
+fetch('data/forecasts_scored.jsonl').then(r=>{if(!r.ok)throw 0;return r.text()}).then(t=>{
+  rows=t.trim().split('\n').map(l=>JSON.parse(l)).sort((a,b)=>adv(b)-adv(a));on=new Set(rows);
+  const top=Math.max(...rows.map(adv)),low=Math.min(0,...rows.map(adv)),H=top-low;
+  for(const r of rows){const v=adv(r),i=el('i');i.style.top=(top-Math.max(v,0))/H*100+'%';i.style.height=`max(2px,${Math.abs(v)/H*100}%)`;
+    const b=el('button',{className:r.stale_quote?'stale':'',onclick(){on.has(r)?on.delete(r):on.add(r);draw();say()}},i);
+    const say=()=>$('pick').textContent=describe(r)+(on.has(r)?'':' Taken out.');b.onmouseenter=b.onfocus=say;b.setAttribute('aria-label',describe(r));$('bars').append(b)}
+  draw();new ResizeObserver(draw).observe($('ci'));
+}).catch(()=>$('pick').textContent='The forecasts did not load. Reload the page to try again.');
+
+/* Your own log: runs pythia/scoring.py unchanged, in a worker. */
+const PY='https://cdn.jsdelivr.net/npm/pyodide@314.0.8/';
+const worker=`import {loadPyodide} from '${PY}pyodide.mjs';
+const ready=loadPyodide({indexURL:'${PY}'});
+onmessage=async({data:{src,log}})=>{try{const py=await ready;py.FS.writeFile('scoring.py',src);py.FS.writeFile('log.jsonl',log);
+postMessage({text:py.runPython("import sys\\nsys.path.insert(0,'.')\\nimport scoring\\nscoring.report(scoring.load('log.jsonl'))")})}
+catch(e){postMessage({error:String(e.message||e).trim().split('\\n').at(-1)})}}`;
+let w;
+function show(md){
+  const out=[];let table,list;
+  for(const line of md.split('\n')){
+    if(line.startsWith('|')){if(/^\|[-|]+\|$/.test(line))continue;const first=!table;if(first)out.push(table=el('table'));
+      table.append(el('tr',{},...line.slice(1,-1).split('|').map(c=>el(first?'th':'td',{textContent:c.trim()}))))}
+    else{table=null;if(line.startsWith('- ')){if(!list)out.push(list=el('ul'));list.append(el('li',{textContent:line.slice(2).replaceAll('`','')}))}
+      else{list=null;const h=line.match(/^#+ (.*)/);if(h)out.push(el('h3',{textContent:h[1]}));else if(line)out.push(el('p',{textContent:line}))}}
+  }
+  $('report').replaceChildren(...out);
+}
+const done=()=>{$('score').disabled=false;$('score').textContent='Score this log'};
+const fail=t=>{$('report').replaceChildren(el('h3',{textContent:'That log could not be scored'}),el('p',{textContent:t}),el('p',{textContent:'Each line needs p_model and p_market between 0 and 1, and an outcome of 0 or 1.'}));done()};
+$('score').onclick=async()=>{
+  $('score').disabled=true;$('score').textContent='Scoring…';
+  try{
+    const r=await fetch('pythia/scoring.py');if(!r.ok)throw 0;const src=await r.text();
+    if(!w){w=new Worker(URL.createObjectURL(new Blob([worker],{type:'text/javascript'})),{type:'module'});
+      w.onmessage=({data})=>{if(data.error)return fail(data.error);show(data.text);done()};
+      w.onerror=()=>{w=null;$('report').replaceChildren(el('p',{textContent:'Python did not download. Check your connection and try again, or install the command below.'}),el('pre',{textContent:'pip install git+https://github.com/allenwangg/honest-odds'}));done()}}
+    w.postMessage({src,log:$('log').value});
+  }catch{fail('The scoring code did not load. Reload the page and try again.')}
+};
+$('open').onclick=()=>$('file').click();
+$('file').onchange=async e=>{if(e.target.files[0])$('log').value=await e.target.files[0].text();e.target.value=''};
+}
+</script>
 </body>
 </html>
