@@ -11,10 +11,16 @@ Odds or to reproduce its forecast scores; for those, start at the
 | `COMPLIANCE.md` | Pre-submission checklist against the hackathon rules |
 | `PLAYBOOK.md`, `POSTS.md` | Pre-written video, Discord and social posts |
 | `video/` | Video scripts, title cards, explainer page and slide deck |
-| `Pythia_Cover_Title (2).jpg` | Submission cover image |
+| `configs/` | One-day risk profiles for contest week |
+| `scripts/` | Setup, daily, social-card and planning scripts |
+| `cover.jpg` | Submission cover image |
+
+The scripts and configs were at the repo root and in `scripts/` during the
+contest. To run them as they were, check out commit `9946b36`. Do not run
+`setup.sh` in a clone you care about: it deletes the forecast log in `journal/`.
 
 The sections below were moved here from the main README. Paths in them are
-relative to the repo root.
+relative to the repo root at that commit.
 
 ## Judges: the 60-second path
 

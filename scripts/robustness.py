@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline robustness check for CALIBRATION.md. No API keys, no network.
+"""Offline robustness check for docs/CALIBRATION.md. No API keys, no network.
 
 Scores the same 37 forecasts as scripts/calibrate.py (last forecast per
 symbol/expiry/strike, SPY and QQQ), then asks how much of the result survives:
