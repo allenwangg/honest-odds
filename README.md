@@ -2,7 +2,19 @@
 
 *Formerly **Pythia**. Code paths keep the old name (`pythia/`, `python -m pythia.scoring`), so nothing breaks.*
 
-**A Claude forecasting agent scored against the options market with a proper scoring rule.**
+[![tests](https://github.com/allenwangg/honest-odds/actions/workflows/tests.yml/badge.svg)](https://github.com/allenwangg/honest-odds/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+**Did your forecaster really beat the market, or did a few bad quotes do it?** This repository has two parts:
+
+1. **A scoring tool you can use on any forecast log.** It has no dependencies. It shows which
+   forecasts carry a result, whether the result survives treating related forecasts as one,
+   and how much data would settle it. [Install it and see the format](#use-it-on-your-own-forecasts).
+2. **The case study that made it necessary:** a Claude agent that forecast SPY and QQQ closes
+   against the options market. It first looked 72% better than the market. Removing four stale
+   quotes cut that to 44%, on too little data to call it a real difference.
+
+## The case study
 
 Honest Odds reads the market's probability that SPY or QQQ closes above a strike straight off the
 option chain (Breeden–Litzenberger, `P(S > K) ≈ −∂C/∂K`), asks Claude for its own calibrated
