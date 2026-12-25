@@ -14,49 +14,6 @@
    against the options market. It first looked 72% better than the market. Removing four stale
    quotes cut that to 44%, on too little data to call it a real difference.
 
-## The case study
-
-Honest Odds reads the market's probability that SPY or QQQ closes above a strike straight off the
-option chain (Breeden–Litzenberger, `P(S > K) ≈ −∂C/∂K`), asks Claude for its own calibrated
-probability of the same event, journals both *before* the event resolves, and trades only
-when the gap survives eight hard-coded risk gates. Every forecast, including the ones it
-didn't trade, is later graded with the Brier score against the market's own number.
-
-Built solo in one week for the Alpaca AI Trading Agents Hackathon (Aug 31 – Sep 4, 2026).
-Paper trading only: the client is hard-coded `paper=True`. Contest-week runbooks, posts and
-video assets are archived in [archive/hackathon/](archive/hackathon/).
-
-## Result, honestly stated
-
-| 33 resolved forecasts, SPY + QQQ, Aug 31 – Sep 3 2026, 6 independent groups | Brier ↓ |
-|---|---|
-| Market (option-chain mid) | 0.0317 |
-| Honest Odds (Claude) | 0.0177 |
-| Difference, with 95% cluster-bootstrap interval | −0.0140 [−0.0409, +0.0073] |
-
-- **No clear difference yet.** Honest Odds scored lower, but strikes that share one close are
-  not independent, so the unit is the symbol×day group, and with 6 groups the interval
-  includes zero (11% of resamples at or above it). One group, QQQ on Sep 1, carries most of
-  the gap: dropping it changes the difference by +0.0115 of the −0.0140. Detecting a true
-  improvement of 0.02 per group at 80% power would take about 38 groups; this week had 6.
-- **The published headline was 0.0159 vs 0.0566 (72% lower) on 37 forecasts.** Four of those
-  were stale 0DTE quotes (~0.49 on strikes 1–2.5% in the money) that Honest Odds flagged as stale
-  at the time. Counting a flagged data error as a forecasting win overstates the result, so the
-  numbers above exclude them. Both versions, and the script that produces them, are in
-  [CALIBRATION.md](CALIBRATION.md#robustness-check-what-survives-removing-stale-quotes).
-- **Where the gap comes from:** mostly far-from-the-money strikes, where chain mid-prices
-  are noisy and Honest Odds correctly pushed them toward 0 or 1. On the 6 interior questions
-  (market 15–85%) the gap is 29%.
-- **The finding I'd act on:** when Honest Odds was more *bearish* than the chain it scored 11%
-  *worse* (n = 16), and a put spread is a bearish bet, so the trade filter fired on the
-  model's weak side. Two of its three worse-than-market forecasts were trades.
-- **Limits:** one up-trending week, two symbols, paper trading. This is evidence worth
-  testing, not an established edge.
-- Paper account: +6.8% on the week under a deliberately aggressive contest risk profile.
-  One week of P&L says little; the Brier scores are the measurement that matters.
-
-Reproduce offline, no keys: `python scripts/robustness.py`.
-
 ## Use it on your own forecasts
 
 The scoring checks are a standalone module with no dependencies. Give it any log of resolved
@@ -86,23 +43,52 @@ table. Run on Honest Odds's own log (`data/forecasts_scored.jsonl`), the leave-o
 the four stale quotes at the top of the list without being told about them. That is the
 check that should have run before the 72% was published.
 
-**Where this fits in current research, and the pre-registered next experiments** (leakage-free
-forecasting, benchmark quality, a power analysis, and calibration under user pushback):
-[RESEARCH.md](RESEARCH.md).
+[docs/RESEARCH.md](docs/RESEARCH.md) says where this fits in current research and lists the
+pre-registered next experiments.
 
-## How it works
+## The case study
 
-Under the risk-neutral measure, `P(S > K at expiry) ≈ −dC/dK`. A tight call
-spread around K is a binary contract on that event, and its price/width ratio
-is the market's probability quote. Honest Odds computes that quote across strikes,
-asks Claude for an independent, calibrated estimate of the same probabilities,
-and trades the divergence with defined-risk debit spreads — every decision
-gated, journaled, and narrated.
+The forecaster reads the market's probability that SPY or QQQ closes above a strike straight off
+the option chain (Breeden–Litzenberger, `P(S > K) ≈ −∂C/∂K`) and asks Claude for its own
+probability of the same event. It records both *before* the event resolves, and trades only when
+the gap passes eight hard-coded risk gates. Every forecast, traded or not, is later graded with
+the Brier score against the market's own number.
 
-The math is 1970s-vintage on purpose — Breeden–Litzenberger, Girsanov,
-proper scoring rules — with every identity mapped to the module that
-implements it in **THEORY.md**. The novelty is the P̂ estimator and the
-verification loop, not the calculus.
+Built solo in one week for the Alpaca AI Trading Agents Hackathon (Aug 31 – Sep 4, 2026). Paper
+trading only: the client is hard-coded `paper=True`.
+
+## Result, honestly stated
+
+| 33 resolved forecasts, SPY + QQQ, Aug 31 – Sep 3 2026, 6 independent groups | Brier ↓ |
+|---|---|
+| Market (option-chain mid) | 0.0317 |
+| Honest Odds (Claude) | 0.0177 |
+| Difference, with 95% cluster-bootstrap interval | −0.0140 [−0.0409, +0.0073] |
+
+- **No clear difference yet.** Honest Odds scored lower, but strikes that share one close are
+  not independent, so the unit is the symbol×day group, and with 6 groups the interval
+  includes zero (11% of resamples at or above it). One group, QQQ on Sep 1, carries most of
+  the gap: dropping it changes the difference by +0.0115 of the −0.0140. Detecting a true
+  improvement of 0.02 per group at 80% power would take about 38 groups; this week had 6.
+- **The published headline was 0.0159 vs 0.0566 (72% lower) on 37 forecasts.** Four of those
+  were stale 0DTE quotes (~0.49 on strikes 1–2.5% in the money) that Honest Odds flagged as stale
+  at the time. Counting a flagged data error as a forecasting win overstates the result, so the
+  numbers above exclude them. Both versions, and the script that produces them, are in
+  [CALIBRATION.md](docs/CALIBRATION.md#robustness-check-what-survives-removing-stale-quotes).
+- **Where the gap comes from:** mostly far-from-the-money strikes, where chain mid-prices
+  are noisy and Honest Odds correctly pushed them toward 0 or 1. On the 6 interior questions
+  (market 15–85%) the gap is 29%.
+- **The finding I'd act on:** when Honest Odds was more *bearish* than the chain it scored 11%
+  *worse* (n = 16), and a put spread is a bearish bet, so the trade filter fired on the
+  model's weak side. Two of its three worse-than-market forecasts were trades.
+- **Limits:** one up-trending week, two symbols, paper trading. This is evidence worth
+  testing, not an established edge.
+- Paper account: +6.8% on the week under a deliberately aggressive contest risk profile.
+  One week of P&L says little; the Brier scores are the measurement that matters.
+
+Reproduce offline, no keys: `python scripts/robustness.py`.
+
+## How the agent works
 
 ```
  chain ──► implied curve ──► Claude assessment ──► divergence ──► structure
@@ -111,80 +97,57 @@ verification loop, not the calculus.
   data API)  no-arb clean)     rationale, JSON)                     the strike)
                                                                         │
  dashboard ◄── state.json ◄── journal ◄── execution ◄── RISK GATES ◄────┘
- (ops console)               (JSONL +     (MLEG limit   (G1..G8 — all
+ (ops console)               (JSONL +     (MLEG limit   (G1..G8, all
                               fund        orders,        must pass)
                               letters)    idempotent)
 ```
 
-## Quickstart
+A tight call spread around a strike is a binary contract on closing above it, so its price divided
+by its width is the market's probability. [docs/THEORY.md](docs/THEORY.md) maps each formula to the
+module that implements it.
+
+The eight gates are in `pythia/risk.py` and are tested in `tests/test_risk.py`: defined risk only,
+per-trade budget, portfolio heat, daily circuit breaker, liquidity, kill switch, concentration, and
+a sanity check that the edge survives the actual entry price. The model cannot override them.
+
+## Run the agent
+
+The self-test needs no keys and no network:
 
 ```bash
-# 0. Python 3.10+
-pip install -r requirements.txt
-cp .env.example .env          # paste keys from your DEDICATED competition
-                              # paper account + an Anthropic API key
-
-# 1. Offline proof — no keys, no network: every unit test, then the FULL pipeline
+pip install -r requirements.txt          # Python 3.10+
 for t in tests/test_*.py; do python "$t" || break; done
-python run.py --selftest      # writes to a temp folder, never the live journal
-
-# 2. Account readiness (equity == $100k, options level 3 for spreads)
-python scripts/setup_account_check.py
-
-# 3. Watch it think without trading
-python run.py --once --dry-run
-
-# 4. Dashboard (from repo root; state.json is written by each cycle)
-python -m http.server 8787    # open http://localhost:8787/dashboard/
-
-# 5. Trade the day
-python run.py --loop --config config.contest.yaml
-
-# Controls
-touch KILL                    # instant halt of new entries (gate G6)
-python run.py --flatten       # close everything, cancel open orders
-python run.py --letter        # Claude writes today's fund letter from the journal
+python run.py --selftest                 # full pipeline in a temp folder, never the live journal
 ```
 
-## Risk gates
+With Alpaca **paper** keys and an Anthropic key in `.env` (copy `.env.example`):
 
-G1 defined-risk only · G2 per-trade budget · G3 portfolio heat · G4 daily
-circuit breaker · G5 liquidity · G6 kill switch · G7 concentration ·
-G8 sanity (edge must survive the actual entry price). All eight in
-`pythia/risk.py`, all exercised by `tests/test_risk.py`, all dumb on purpose —
-the LLM can be wrong; the gates can't be argued with. `config.yaml` is the
-sane profile; `config.contest.yaml` raises the caps for a 4-day leaderboard
-and says so out loud.
-
-## Repo map
-
-```
-run.py                  CLI: --once --loop --dry-run --flatten --letter
-config.yaml             sane profile · config.contest.yaml  contest profile
-pythia/
-  market_data.py        chains, OCC parsing, expiry selection, spot/bars
-  implied.py            the math: −dC/dK curves, blending, event strikes
-  analyst.py            Claude-as-forecaster, strict JSON, fail-closed
-  divergence.py         edge scoring and ranking
-  structures.py         debit spreads bracketing the strike, Kelly-lite sizing
-  risk.py               gates G1–G8, circuit breaker, kill switch
-  execution.py          MLEG orders, idempotent ids, flatten
-  journal.py            decisions.jsonl + Claude-written fund letters
-  state.py              dashboard/state.json writer
-  scheduler.py          the cycle and the RTH loop
-dashboard/index.html    ops console (serve repo root, open /dashboard/)
-tests/                  offline: curve math vs Black-Scholes, all 8 gates
-notes/macro.md          human-maintained catalyst calendar → analyst prompt
-mcp/README.md           Claude-over-MCP supervision setup
-WRITEUP.md              the one-page hackathon write-up
-CALIBRATION.md          Brier scores vs the market, plus the robustness check
-scripts/robustness.py   offline re-scoring (data/closes.json holds settlement prices)
-pythia/scoring.py       reusable scoring checks for any forecast log (python -m pythia.scoring)
-THEORY.md               the stochastic-calculus grounding, module-mapped
-RESEARCH.md             related work (2024-2026) and pre-registered next experiments
-archive/hackathon/      contest-week runbooks, compliance checklist, posts, video assets
+```bash
+python scripts/setup_account_check.py    # is the paper account ready?
+python run.py --once --dry-run           # one cycle, no orders
+python run.py --loop                     # trade the day on paper
+python run.py --flatten                  # close everything and cancel open orders
+touch KILL                               # stop new entries at once
+python -m http.server 8787               # dashboard at http://localhost:8787/dashboard/
 ```
 
-*Honest Odds is a hackathon competition system for simulated funds. It is not
-investment advice, and its contest risk profile is tuned for a paper
-leaderboard, not for real capital.*
+`config.yaml` is the default risk profile. `config.contest.yaml` is the more aggressive one used in
+the contest, where a paper loss cost nothing.
+
+## What is in here
+
+| Path | Contents |
+|---|---|
+| `pythia/scoring.py` | The scoring tool, with no dependencies |
+| `pythia/` | The agent: market data, implied probabilities, Claude's estimate, risk gates, execution |
+| `scripts/` | `robustness.py` re-scores the case study offline. The others need Alpaca keys |
+| `data/` | The scored forecasts and the settlement prices with their sources |
+| `journal/` | Every decision, written before its outcome was known |
+| `tests/` | Offline checks, including one that ties the numbers above to the data |
+| [`docs/CALIBRATION.md`](docs/CALIBRATION.md) | The full scoring, original and corrected |
+| [`docs/RESEARCH.md`](docs/RESEARCH.md) | Related work and pre-registered next experiments |
+| [`docs/WRITEUP.md`](docs/WRITEUP.md) | The one-page hackathon write-up |
+| [`docs/mcp-supervision.md`](docs/mcp-supervision.md) | Supervising the account from Claude over MCP |
+| [`archive/hackathon/`](archive/hackathon/) | Contest-week runbooks, configs, scripts, posts and video assets |
+
+*This is a hackathon project for simulated funds. It is not investment advice.*
