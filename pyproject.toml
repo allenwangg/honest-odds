@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "honest-odds"
+version = "0.1.0"
+description = "Checks whether a probability forecaster's edge over a market or baseline is real."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Allen Wang" }]
+dependencies = []
+
+[project.optional-dependencies]
+agent = ["alpaca-py>=0.44.0", "anthropic>=1.2.0", "pyyaml>=6.0", "python-dotenv>=1.0"]
+
+[project.scripts]
+honest-odds-score = "pythia.scoring:main"
+
+[project.urls]
+Repository = "https://github.com/allenwangg/honest-odds"
+
+[tool.setuptools]
+packages = ["pythia"]
